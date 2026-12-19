@@ -1,3 +1,4 @@
+import './DriverMobile.css'
 import DriverPractice from '../components/DriverPractice'
 import { requiresCod } from '../lib/cod'
 import { driverVisibleNotes } from '../lib/customerPhoto'
@@ -109,7 +110,7 @@ export default function DriverPortal() {
 
 
   return (
-    <div className="app">
+    <div className="app driver-mobile">
       <div className="topbar">
         <div className="brand"><span className="mark">L</span> LFG <span className="gold">AUTO</span></div>
         <div className="row" style={{ alignItems: 'center', gap: 12 }}>
@@ -119,41 +120,69 @@ export default function DriverPortal() {
       </div>
 
       <div className="content">
-        <nav className="quick-actions" aria-label="Driver navigation"><a className="btn gold" href="/driver" aria-current="page">Deliveries</a><a className="btn ghost" href={isAdmin && actor ? `/driver/payroll?driver=${encodeURIComponent(actor)}` : "/driver/payroll"}>Payroll</a><DriverPractice />{isAdmin && <a className="btn ghost sm" href="/">Dispatch</a>}</nav>
-        <div className="page-heading"><div><div className="eyebrow">LFG driver operations</div><h1 className="h1">{actor ? `Your day, ${actor}.` : 'Your delivery day.'}</h1><p className="sub">{isAdmin ? "Choose a driver to preview their deliveries." : "Your assigned deliveries and personal pay. Use controls only while parked."}</p></div><a className="btn ghost sm" href={`tel:${DISPATCH_PHONE}`}>Contact dispatch · Jess</a></div>
-        {isAdmin && <label className="fld driver-picker"><span>Driver</span><select value={pick} onChange={e => setPick(e.target.value)}><option value="all">All drivers · view only</option>{drivers.map(dr => <option key={dr.id} value={dr.name}>{dr.name}</option>)}<option value="__un__">Unassigned · view only</option></select></label>}
-        {isAdmin && !actor && <p className="meta" role="status">Choose your name above to update a delivery. All drivers is a view-only list.</p>}
-        <PhoneAlerts fixedDriver={isAdmin ? null : driverName} drivers={drivers} onPhone={name => { setAlertPhone(name); isAdmin && linkedDelivery && setPick(name) }} />
-        {payInfo && payInfo.driver===actor && <div className="earnings-bar"><div><strong>${payInfo.total.toFixed(2)} this week</strong><p className="meta">{payInfo.count} deliveries{payInfo.extras?.length ? ' + '+payInfo.extras.length+' extra pay entries' : ''} · {payInfo.label}</p></div><span>{payInfo.paid ? 'Paid' : payInfo.changed ? (payInfo.balance > 0 ? `$${payInfo.balance.toFixed(2)} pending` : 'Pay adjustment under review') : 'Pending'}</span></div>}
-        {payInfo?.extras?.length>0 && <details className="card"><summary>Extra pay this week</summary>{payInfo.extras.map((x,i)=><p key={i} className="meta">{x.work_date} · {x.category}{x.description?' — '+x.description:''} · ${Number(x.amount).toFixed(2)}</p>)}</details>}
+        <nav className="run-tabs" aria-label="Driver navigation">
+          <a href="/driver" aria-current="page">Deliveries</a>
+          <a href={isAdmin && actor ? `/driver/payroll?driver=${encodeURIComponent(actor)}` : "/driver/payroll"}>Payroll</a>
+          <DriverPractice />
+          {isAdmin && <a href="/">Dispatch</a>}
+        </nav>
+        <div className="run-title"><h1>{actor ? 'Your day, '+actor : 'Deliveries'}</h1><a href={`tel:${DISPATCH_PHONE}`}>Call Jess</a></div>
+                {isAdmin && <label className="fld driver-picker"><span>Driver</span><select value={pick} onChange={e => setPick(e.target.value)}><option value="all">All drivers · view only</option>{drivers.map(dr => <option key={dr.id} value={dr.name}>{dr.name}</option>)}<option value="__un__">Unassigned · view only</option></select></label>}
+        {isAdmin && !actor && <p className="meta">View only · Select a driver to update a job.</p>}
+        {!isAdmin && <p className="meta">Use controls only while parked.</p>}
+                {payInfo && payInfo.driver===actor && <div className="earnings-bar"><div><strong>${payInfo.total.toFixed(2)} this week</strong><p className="meta">{payInfo.count} deliveries{payInfo.extras?.length ? ' + '+payInfo.extras.length+' extra pay entries' : ''} · {payInfo.label}</p></div><span>{payInfo.paid ? 'Paid' : payInfo.changed ? (payInfo.balance > 0 ? `$${payInfo.balance.toFixed(2)} pending` : 'Pay adjustment under review') : 'Pending'}</span></div>}
+                {payInfo?.driver===actor && payInfo?.extras?.length>0 && <details className="card"><summary>Extra pay this week</summary>{payInfo.extras.map((x,i)=><p key={i} className="meta">{x.work_date} · {x.category}{x.description?' — '+x.description:''} · ${Number(x.amount).toFixed(2)}</p>)}</details>}
+        <details className="run-more run-alerts"><summary>{alertPhone?'Phone alerts · '+alertPhone:'Set up phone alerts'}</summary>
+                  <PhoneAlerts fixedDriver={isAdmin ? null : driverName} drivers={drivers} onPhone={name => { setAlertPhone(name); isAdmin && linkedDelivery && setPick(name) }} />
+        </details>
         {loading && <p role="status">Loading deliveries…</p>}
         {loadError && <div className="error-banner" role="alert">{loadError}<button className="btn ghost sm" onClick={load}>Retry</button></div>}
         {(() => {
           const shown = rows.filter(d => (d.is_ready || d.closeout_required) && (isAdmin ? ((d.id === linkedDelivery && !actor) || pick === 'all' || (pick === '__un__' ? !driverNames(d).length : driverNames(d).includes(pick))) : driverNames(d).includes(actor)))
           return <>{!loading && !loadError && !shown.length && <div className="empty-state">You’re all caught up. New live deliveries appear here automatically.</div>}
-          {['Overdue', 'Today', 'Upcoming', 'Date needed', 'Finish your returns'].map(group => {
+          {['Today', 'Overdue', 'Upcoming', 'Date needed', 'Finish your returns'].map(group => {
             const jobs = shown.filter(d => dateGroup(d) === group)
             if (!jobs.length) return null
             return <section key={group}><h2 className="section-title">{group} · {jobs.length}</h2><div className="driver-jobs">{jobs.map(d => <article id={"delivery-" + d.id} className="card driver-job" key={d.id}>
-              {actor && <DriverAcknowledgment job={pushJobs.find(j => j.delivery_id === d.id && j.revision === d.push_revision)} phone={alertPhone} onSaved={loadPushJobs} />}
-              <div className="dcard"><div><div className="eyebrow">{dayLabel(d.delivery_date)}</div><h2 className="cn">{d.customer_name}</h2><p className="meta">Customer phone: {d.customer_phone ? <a className="gold" href={`tel:${d.customer_phone.replace(/[^+0-9]/g, '')}`} aria-label={`Call ${d.customer_name} at ${d.customer_phone}`}>{d.customer_phone}</a> : 'Not provided'}</p><p className="meta">{vehicleLabel(d)}{d.color ? ` · ${d.color}` : ''}</p></div><StatusPill status={d.status} /></div>
-              <DriverDealDetails delivery={d} />
-              {!requiresCod(d) && <p className="driver-note">No COD</p>}
-              {!d.delivered_at && <><div className="timing-grid"><div><span>Be at dealer by</span><strong>{fmtClock(d.dealer_by_time) || 'Time needed'}</strong><p>{d.dealership_name || 'Dealer needed'}</p></div><div><span>Customer window</span><strong>{custWindow(d) || 'Confirm with Jess'}</strong></div></div>
-              <div className="trip-list"><div><span>01</span><div><strong>{d.dealership_name || 'Pickup'}</strong><p>{d.dealership_address || 'Pickup address not provided'}</p></div></div><div><span>02</span><div><strong>Customer handoff</strong><p>{d.delivery_address || 'Address needed'}</p></div></div>{d.is_trade && <div><span>03</span><div><strong>Trade / lease return</strong><p>{tradeDestination(d)}</p><p>{d.trade_notes}</p></div></div>}{d.return_plan && <div><span>→</span><div><strong>After this run</strong><p>{d.return_plan}</p></div></div>}</div>
-              <div className="quick-actions">{d.dealership_address && <a className="btn ghost" href={directions(d.dealership_address)} target="_blank" rel="noreferrer">Navigate to dealer</a>}{d.delivery_address && <a className="btn ghost" href={directions(d.delivery_address)} target="_blank" rel="noreferrer">Navigate to customer</a>}{d.customer_phone && <a className="btn ghost" href={`tel:${d.customer_phone.replace(/[^+0-9]/g, '')}`}>Call customer</a>}</div>
-              <p className="meta">Drivers: {driverNames(d).join(' & ') || 'Unassigned'}</p>
-              {requiresCod(d) && <div className="payment-callout"><span>{d.cod_received ? 'COD collected' : 'Collect at handoff'}</span><strong>{dealMoney(d.cod_amount)} · {d.cod_type || 'Payment method not provided'}</strong>{!d.cod_received && <p>Payable to {d.cod_made_out_to || 'Not provided'}</p>}</div>}
-              {driverVisibleNotes(d.admin_notes) && <div className="driver-note">{driverVisibleNotes(d.admin_notes)}</div>}
-              <div className="next-step"><span className="eyebrow">Your next step</span><p>{nextAction(d)}</p></div>
-              {statusError?.id === d.id && <p className="error-banner" role="alert">{statusError.message}</p>}
-              {d.status === 'assigned' && <button disabled={!actor || !!busyId} className="btn gold xl" onClick={() => setStatus(d, 'at_dealer', 'at_dealer_at')}>{busyId === d.id ? 'Saving arrival…' : 'I’m at the dealer →'}</button>}
-              {d.status === 'at_dealer' && <button disabled={!actor || !!busyId} className="btn gold xl" onClick={() => { if (!actor) { setStatusError({id:d.id,message:'Choose your name in the Driver menu above, then tap again.'}); return } if (confirm('Confirm VIN matches, vehicle condition checked, and keys / paperwork collected?')) setStatus(d, 'en_route', 'en_route_at') }}>{busyId === d.id ? 'Saving departure…' : 'Vehicle checked · En route →'}</button>}
-              {d.status === 'en_route' && <button disabled={!actor} className="btn gold xl" onClick={() => setDeliverFor(d)}>Complete customer handoff →</button>}
+                            {actor && <DriverAcknowledgment job={pushJobs.find(j => j.delivery_id === d.id && j.revision === d.push_revision)} phone={alertPhone} onSaved={loadPushJobs} />}
+              <div className="run-head"><div><span className="eyebrow">{dayLabel(d.delivery_date)}</span>
+                <h3>{d.customer_name}</h3></div><StatusPill status={d.status} /></div>
+              <p className="run-car">{vehicleLabel(d)}{d.color ? ' · '+d.color : ''}</p>
+              {!d.delivered_at && <>
+                <div className="run-stops">
+                  <div><div><small>Dealer by {fmtClock(d.dealer_by_time)||'time TBD'}</small><strong>{d.dealership_name || 'Dealer needed'}</strong><span>{d.dealership_address || 'Pickup address needed'}</span></div>
+                  {d.dealership_address && <a href={directions(d.dealership_address)} target="_blank" rel="noreferrer" aria-label="Navigate to dealer">Map ↗</a>}</div>
+                  <div><div><small>Customer · {custWindow(d)||'Confirm with Jess'}</small><strong>{d.delivery_address || 'Address needed'}</strong></div>
+                  {d.delivery_address && <a href={directions(d.delivery_address)} target="_blank" rel="noreferrer" aria-label="Navigate to customer">Map ↗</a>}</div>
+                </div>
+                {d.is_trade && <p className="run-note"><b>Trade / lease return · </b>{tradeDestination(d)} {d.trade_notes}</p>}
+                {d.return_plan && <p className="run-note"><b>After this run · </b>{d.return_plan}</p>}
+                              {driverVisibleNotes(d.admin_notes) && <div className="driver-note">{driverVisibleNotes(d.admin_notes)}</div>}
               </>}
-              <DeliveryPhotos delivery={d} />
-              {d.delivered_at && <Closeout delivery={d} readOnly={!actor} actor={actor} onSaved={load} />}
-              <div className="quick-actions"><button disabled={!actor} className="btn danger" onClick={() => setIssueFor(d)}>Report issue</button><a className="btn ghost" href={`tel:${DISPATCH_PHONE}`}>Call Jess</a><button className="btn ghost" onClick={() => printDeliveryPacket(d)}>Checklist PDF</button></div>
+              {!requiresCod(d) ? <div className="run-clear">No COD</div> : !d.delivered_at && <div className={'run-cod'+(d.cod_received?' collected':'')}>
+                <strong>{d.cod_received?'COD collected':'Collect at handoff'} · {dealMoney(d.cod_amount)}</strong>
+                {!d.cod_received && <span>{d.cod_type || 'Confirm method'} · Payable to {d.cod_made_out_to || 'Confirm with Jess'}</span>}
+              </div>}
+              <div className="run-tools">
+                {d.customer_phone ? <a className="btn ghost" href={`tel:${d.customer_phone.replace(/[^+0-9]/g,'')}`}>Call customer</a> : <span className="meta">No customer phone</span>}
+                <a className="btn ghost" href={`tel:${DISPATCH_PHONE}`}>Call Jess</a>
+                <button disabled={!actor} className="btn danger" onClick={()=>setIssueFor(d)}>Report issue</button>
+              </div>
+                            {d.delivered_at && <Closeout delivery={d} readOnly={!actor} actor={actor} onSaved={load} />}
+              <details className="run-more">
+                <summary>Vehicle, VIN &amp; paperwork</summary>
+                <p className="meta">Drivers: {driverNames(d).join(' & ') || 'Unassigned'}<br/>Customer phone: {d.customer_phone || 'Not provided'}</p>
+                              <DriverDealDetails delivery={d} />
+                <button className="btn ghost" onClick={()=>printDeliveryPacket(d)}>Checklist PDF</button>
+              </details>
+                            <DeliveryPhotos delivery={d} />
+              {!d.delivered_at && <div className="run-dock">
+                              {statusError?.id === d.id && <p className="error-banner" role="alert">{statusError.message}</p>}
+                <div className="run-caption">{d.customer_name} · {nextAction(d)}</div>
+                              {d.status === 'assigned' && <button disabled={!actor || !!busyId} className="btn gold xl" onClick={() => setStatus(d, 'at_dealer', 'at_dealer_at')}>{busyId === d.id ? 'Saving arrival…' : 'I’m at the dealer →'}</button>}
+                              {d.status === 'at_dealer' && <button disabled={!actor || !!busyId} className="btn gold xl" onClick={() => { if (!actor) { setStatusError({id:d.id,message:'Choose your name in the Driver menu above, then tap again.'}); return } if (confirm('Confirm VIN matches, vehicle condition checked, and keys / paperwork collected?')) setStatus(d, 'en_route', 'en_route_at') }}>{busyId === d.id ? 'Saving departure…' : 'Vehicle checked · En route →'}</button>}
+                              {d.status === 'en_route' && <button disabled={!actor} className="btn gold xl" onClick={() => setDeliverFor(d)}>Complete customer handoff →</button>}
+              </div>}
             </article>)}</div></section>
           })}</>
         })()}

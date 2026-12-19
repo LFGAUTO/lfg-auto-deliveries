@@ -3,7 +3,7 @@ import Modal from './Modal'
 
 const lessons = [
   ['Get ready','Sign in with your own email. For first-time setup, enter your email and tap Set up / reset my password. On your own phone, enable alerts and allow notifications. Use the app only while parked.','Start practice'],
-  ['Check the assignment','Alex Sample · White SUV · Dealer by 10 AM · Customer window noon to 1 PM. Review notes, addresses and the trade return plan. Acknowledge the alert when prompted. Contact Jess if anything is missing. Tap arrival only after parking at the dealer.','I’m at the dealer →'],
+  ['Check the assignment','Review notes, addresses and the trade return plan. Acknowledge the alert when prompted. Contact Jess if anything is missing. Tap arrival only after parking at the dealer.','I’m at the dealer →'],
   ['Inspect the vehicle','Match the VIN to the paperwork. Check for damage, keys and documents. In this example you spot a new dent. What do you do?','Report issue','Vehicle checked · En route →','Stop and report the damage with a photo. Contact Jess before leaving.'],
   ['Leave the dealer','Jess has resolved the issue. The VIN, condition, keys and paperwork are now confirmed. Update the app before driving, then use navigation to reach the customer.','Vehicle checked · En route →'],
   ['At the customer','Park safely and verify the customer and vehicle. Open the handoff checklist.','Complete customer handoff →'],
@@ -14,6 +14,19 @@ const lessons = [
   ['Finish your returns','The sample uses an electronic contract with no originals to return. Select E-contracts. For paper jobs, record the actual UPS, dealer or office handoff. The sample trade has now been dropped at its listed destination.','Confirm trade dropped off'],
   ['Check payroll','Open Payroll to review Saturday through Friday. In this example, $100 delivery pay plus $25 extra pay shows $125 pending. Paid means dispatch recorded payment. Contact Jess about any discrepancy.','Finish practice']
 ]
+const samples = [
+  ['Driver account','Your own email','Enable alerts on your phone'],
+  ['Assigned · Alex Sample','White SUV · Demo Motors','Dealer by 10 AM · Customer noon–1 PM'],
+  ['Inspection · White SUV','Dent on passenger door','Parked at Demo Motors'],
+  ['At dealer · Issue resolved','VIN and condition verified','Keys and paperwork collected'],
+  ['En route · Alex Sample','Customer handoff','Noon–1 PM · Trade expected'],
+  ['Customer payment','COD collected · $500','No balance to collect'],
+  ['Handoff · Trade expected','Trade received','Bluetooth · LFG box · Vehicle app · Review'],
+  ['Photos & documents','Customer will send a photo','E-contract · Trade photo required'],
+  ['Ready for review','Trade photo uploaded','Condition confirmed · Driver signed'],
+  ['Finish your returns','Trade at LFG office','E-contract · No original paperwork'],
+  ['Payroll · Saturday to Friday','$125 pending','$100 delivery + $25 extra']
+]
 export default function DriverPractice(){
   const [step,setStep]=useState(-1)
   const [hint,setHint]=useState(false)
@@ -22,18 +35,19 @@ export default function DriverPractice(){
   function go(i){setHint(false);setStep(i)}
   function listen(){
     window.speechSynthesis.cancel()
-    const voice=new SpeechSynthesisUtterance((title+'. '+body+(hint?' '+feedback:'')).replaceAll('LFG','El Ef Gee').replaceAll('COD','C O D'))
+    const voice=new SpeechSynthesisUtterance((title+'. '+samples[step].join('. ')+'. '+body+(hint?' '+feedback:'')).replaceAll('LFG','El Ef Gee').replaceAll('COD','C O D'))
     voice.lang='en-US'
     window.speechSynthesis.speak(voice)
   }
   return <>
     <button className="btn ghost sm" onClick={()=>go(0)}>Practice a delivery</button>
     {step>=0 && <Modal title="Driver training" onClose={()=>go(-1)}>
-      <p className="meta">Practice only · No real deliveries, photos or pay</p>
+      <p className="meta">Practice only · {step<lessons.length ? `Step ${step+1} of ${lessons.length}` : "Complete"}</p>
       {step===lessons.length ? <><h2>Practice complete</h2><p>Nothing was saved to the live board.</p><button className="btn gold" onClick={()=>go(-1)}>Return to deliveries</button></> :
       <div key={step}>
         <progress style={{width:'100%',accentColor:'#dbb967'}} value={step+1} max={lessons.length} />
         <h2 className="gold">{title}</h2>
+        <div className="practice-sample"><small>{samples[step][0]}</small><strong>{samples[step][1]}</strong><span>{samples[step][2]}</span></div>
         <p style={{lineHeight:1.6}}>{body}</p>
         {hint && <p role="status" className="driver-note">{feedback}</p>}
         <div style={{display:'grid',gap:10,marginTop:16}}>
