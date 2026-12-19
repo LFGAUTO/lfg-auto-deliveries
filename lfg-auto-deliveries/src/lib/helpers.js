@@ -1,3 +1,4 @@
+import { requiresCod } from './cod.js'
 import { driverVisibleNotes } from './customerPhoto'
 import { easternDay } from './workflow'
 export const STATUS = {
@@ -20,7 +21,7 @@ export function fmtTime(ts) {
 }
 export function fmtDateTime(ts) {
   if (!ts) return '—'
-  return new Date(ts).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })
+  return new Date(ts).toLocaleString([], { timeZone: 'America/New_York', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })
 }
 export function todayISO() {
   return easternDay()
@@ -79,14 +80,14 @@ export function printDeliveryPacket(d) {
       ${row('Goes to', d.trade_destination === 'dealer' ? esc(d.trade_return_dealer || 'Dealer') : 'Back to Office')}
       ${d.trade_notes ? row('Notes', esc(d.trade_notes)) : ''}
     </table>` : ''
-  const codBlock = d.cod_required ? `
+  const codBlock = requiresCod(d) ? `
     <h3>COD / Payment</h3>
     <table>
       ${row('Amount', esc(d.cod_amount))}
       ${row('Made out to', esc(d.cod_made_out_to))}
       ${row('Type', esc(d.cod_type))}
       ${row('Received', d.cod_received ? 'Yes' : 'No')}
-    </table>` : ''
+    </table>` : '<p>No COD</p>'
 
   const html = `<!doctype html><html><head><meta charset="utf-8"><title>Delivery Packet — ${esc(d.customer_name)}</title>
   <style>

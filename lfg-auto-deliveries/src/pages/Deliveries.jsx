@@ -1,3 +1,4 @@
+import { requiresCod } from '../lib/cod.js'
 import DeliveryPhotos from '../components/DeliveryPhotos'
 import { useEffect, useState, useRef } from 'react'
 import { supabase } from '../lib/supabase'
@@ -101,7 +102,7 @@ export default function Deliveries() {
       Date: d.delivery_date, Time: d.delivery_time, Status: d.status,
       Driver: driverName(d),
       Vehicle: vehicleLabel(d), VIN: d.vin, Dealership: d.dealership_name,
-      Monthly: d.monthly_payment, COD: d.cod_required ? d.cod_amount : '',
+      Monthly: d.monthly_payment, COD: requiresCod(d) ? d.cod_amount : '',
       ClientPhoto: d.client_photo_url || '', ContractPhoto: d.contract_photo_url || '', TradePhoto: d.trade_photo_url || '',
     }))
     downloadCSV(rows, 'lfg-deliveries.csv')

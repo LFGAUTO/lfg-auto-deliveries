@@ -1,3 +1,4 @@
+import { requiresCod } from '../lib/cod.js'
 import DeliveryForm from '../components/DeliveryForm'
 import { customerPhotoStatus } from '../lib/customerPhoto'
 import ReactivateDelivery from '../components/ReactivateDelivery'
@@ -65,7 +66,7 @@ export default function Archive() {
       Dealership: d.dealership_name, Driver: [d.driver1_name, d.driver2_name].filter(Boolean).join(' & '),
       DeliveryDate: d.delivery_date, DeliveredAt: d.delivered_at,
       Paperwork: d.paperwork_status, PaperworkBy: d.paperwork_by, PaperworkAt: d.paperwork_at, TradeReturnedAt: d.trade_returned_at, CloseoutAt: d.closeout_completed_at,
-      COD: d.cod_required ? d.cod_amount : '', Trade: d.is_trade ? `${d.trade_year} ${d.trade_make} ${d.trade_model}` : '',
+      COD: requiresCod(d) ? d.cod_amount : '', Trade: d.is_trade ? `${d.trade_year} ${d.trade_make} ${d.trade_model}` : '',
       Damage: d.damage_noted ? d.damage_notes : '',
       ClientPhoto: d.client_photo_url || '', ContractPhoto: d.contract_photo_url || '', TradePhoto: d.trade_photo_url || '',
     }))
@@ -137,11 +138,11 @@ export default function Archive() {
             <Field label="Goes To" value={view.trade_destination === 'dealer' ? `Dealer — ${view.trade_return_dealer || ''}` : 'Back to Office'} />
             <Field label="Notes" value={view.trade_notes} /></>)}
 
-          {view.cod_required && (<><div className="section-title">Payment</div>
+          {requiresCod(view) ? (<><div className="section-title">Payment</div>
             <Field label="COD Amount" value={view.cod_amount} />
             <Field label="Made Out To" value={view.cod_made_out_to} />
             <Field label="Type" value={view.cod_type} />
-            <Field label="Received" value={view.cod_received ? 'Yes' : 'No'} /></>)}
+            <Field label="Received" value={view.cod_received ? 'Yes' : 'No'} /></>) : <div className="meta">No COD</div>}
 
           <div className="section-title">Condition & Tasks</div>
           <Field label="Odometer" value={view.odometer} />

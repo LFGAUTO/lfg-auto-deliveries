@@ -6,29 +6,28 @@ import { payrollSettlement } from '../lib/payroll'
 import { useToast } from '../components/Toast'
 import { vehicleLabel, fmtDateTime, downloadCSV } from '../lib/helpers'
 
-// week starting Sunday, offset in weeks (0 = this week, -1 = last week, +1 = next)
-function weekBounds(offset = 0) {
-  const n = new Date(); n.setDate(n.getDate() + offset * 7)
-  const start = new Date(n); start.setDate(n.getDate() - n.getDay()); start.setHours(0, 0, 0, 0)
-  const end = new Date(start); end.setDate(start.getDate() + 6); end.setHours(23, 59, 59, 999)
+import { easternDay } from '../lib/workflow'
+
+// Use UTC only as a calendar for Eastern date keys, never as the business timezone.
+function bounds(offset, firstDay, today = easternDay()) {
+  const start = new Date(today + 'T00:00:00Z')
+  if (firstDay === null) start.setUTCMonth(start.getUTCMonth() + offset, 1)
+  else start.setUTCDate(start.getUTCDate() - (start.getUTCDay() - firstDay + 7) % 7 + offset * 7)
+  const end = new Date(start)
+  if (firstDay === null) end.setUTCMonth(end.getUTCMonth() + 1, 0)
+  else end.setUTCDate(end.getUTCDate() + 6)
   return [start, end]
 }
-function monthBounds(offset = 0) {
-  const n = new Date()
-  const start = new Date(n.getFullYear(), n.getMonth() + offset, 1); start.setHours(0, 0, 0, 0)
-  const end = new Date(n.getFullYear(), n.getMonth() + offset + 1, 0); end.setHours(23, 59, 59, 999)
-  return [start, end]
+const weekBounds = offset => bounds(offset, 0)
+const monthBounds = offset => bounds(offset, null)
+const payWeekBounds = offset => bounds(offset, 6)
+const calendarKey = d => d.toISOString().slice(0, 10)
+const dateLabel = d => d.toLocaleDateString('en-US', { timeZone: 'UTC' })
+function inDay(value, start, end) {
+  if (!value) return false
+  const day = /^\d{4}-\d{2}-\d{2}$/.test(value) ? value : easternDay(value)
+  return day >= calendarKey(start) && day <= calendarKey(end)
 }
-// pay week runs Saturday -> Friday, paid that Friday. offset in weeks.
-function payWeekBounds(offset = 0) {
-  const n = new Date(); n.setDate(n.getDate() + offset * 7)
-  const back = (n.getDay() + 1) % 7            // days since the most recent Saturday
-  const start = new Date(n); start.setDate(n.getDate() - back); start.setHours(0, 0, 0, 0)
-  const end = new Date(start); end.setDate(start.getDate() + 6); end.setHours(23, 59, 59, 999)
-  return [start, end]
-}
-const inDay = (iso, start, end) =>
-  iso && iso >= start.toISOString().slice(0, 10) && iso <= end.toISOString().slice(0, 10)
 const money = (n) => '$' + Number(n || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 
 export default function Reports() {
@@ -86,20 +85,20 @@ export default function Reports() {
 
   // ----- TIMESHEETS (weekly, by completed delivery) -----
   const [wStart, wEnd] = weekBounds(weekOff)
-  const weekDone = all.filter(d => d.delivered_at && inDay(d.delivered_at.slice(0, 10), wStart, wEnd))
+  const weekDone = all.filter(d => d.delivered_at && inDay(d.delivered_at, wStart, wEnd))
   const tally = {}
   weekDone.forEach(d => [d.driver1_name, d.driver2_name].filter(Boolean)
     .forEach(name => { (tally[name] = tally[name] || []).push(d) }))
   const tallyNames = Object.keys(tally).sort()
-  const weekLabel = `${wStart.toLocaleDateString()} – ${wEnd.toLocaleDateString()}`
+  const weekLabel = `${dateLabel(wStart)} – ${dateLabel(wEnd)}`
 
   function exportWeek() {
     const rows = []
     tallyNames.forEach(name => tally[name].forEach(d => rows.push({
       Driver: name, Customer: d.customer_name, Vehicle: vehicleLabel(d), VIN: d.vin || '',
       Dealer: d.dealership_name || '',
-      AtDealer: d.at_dealer_at ? new Date(d.at_dealer_at).toLocaleString() : '',
-      Delivered: d.delivered_at ? new Date(d.delivered_at).toLocaleString() : '',
+      AtDealer: d.at_dealer_at ? new Date(d.at_dealer_at).toLocaleString('en-US', { timeZone: 'America/New_York' }) : '',
+      Delivered: d.delivered_at ? new Date(d.delivered_at).toLocaleString('en-US', { timeZone: 'America/New_York' }) : '',
     })))
     if (!rows.length) { toast('No completed deliveries in this week'); return }
     downloadCSV(rows, `lfg-timesheet-${wStart.toISOString().slice(0, 10)}.csv`)
@@ -107,9 +106,9 @@ export default function Reports() {
 
   // ----- MONTHLY -----
   const [mStart, mEnd] = monthBounds(monthOff)
-  const monthLabel = mStart.toLocaleString([], { month: 'long', year: 'numeric' })
-  const monthDeliv = all.filter(d => inDay(d.delivery_date || (d.delivered_at ? d.delivered_at.slice(0, 10) : ''), mStart, mEnd))
-  const monthDone = all.filter(d => d.delivered_at && inDay(d.delivered_at.slice(0, 10), mStart, mEnd))
+  const monthLabel = mStart.toLocaleString('en-US', { timeZone: 'UTC', month: 'long', year: 'numeric' })
+  const monthDeliv = all.filter(d => inDay(d.delivery_date || (d.delivered_at ? d.delivered_at : ''), mStart, mEnd))
+  const monthDone = all.filter(d => d.delivered_at && inDay(d.delivered_at, mStart, mEnd))
   const monthByDriver = {}
   monthDone.forEach(d => [d.driver1_name, d.driver2_name].filter(Boolean)
     .forEach(n => { monthByDriver[n] = (monthByDriver[n] || 0) + 1 }))
@@ -119,8 +118,8 @@ export default function Reports() {
   // ----- PAYROLL (Sat–Fri, pay per driver) -----
   const [pStart, pEnd] = payWeekBounds(payOff)
   const pStartISO = pStart.toISOString().slice(0, 10)
-  const payLabel = `${pStart.toLocaleDateString()} – ${pEnd.toLocaleDateString()}`
-  const payDone = all.filter(d => d.delivered_at && !d.pay_exclude && inDay(d.delivered_at.slice(0, 10), pStart, pEnd))
+  const payLabel = `${dateLabel(pStart)} – ${dateLabel(pEnd)}`
+  const payDone = all.filter(d => d.delivered_at && !d.pay_exclude && inDay(d.delivered_at, pStart, pEnd))
   const payTally = {}
   payDone.forEach(d => [d.driver1_name, d.driver2_name].filter(Boolean).forEach(name => {
     const line = { d, base: Number(d.pay_amount ?? 100), adj: Number(d.pay_adjust || 0) }
@@ -158,7 +157,7 @@ export default function Reports() {
     const rows = []
     payNames.forEach(name => (payTally[name] || []).forEach(l => rows.push({
       Driver: name, Paid: isPaid(name) ? 'YES' : (paymentRecord(name) ? 'REVIEW' : 'NO'), WeekPaidAmount: settlement(name).paidAmount.toFixed(2), WeekBalance: settlement(name).balance.toFixed(2), Customer: l.d.customer_name,
-      Vehicle: vehicleLabel(l.d), Delivered: l.d.delivered_at ? new Date(l.d.delivered_at).toLocaleString() : '',
+      Vehicle: vehicleLabel(l.d), Delivered: l.d.delivered_at ? new Date(l.d.delivered_at).toLocaleString('en-US', { timeZone: 'America/New_York' }) : '',
       Value: l.base.toFixed(2), Adjust: l.adj.toFixed(2),
       LineTotal: (l.base + l.adj).toFixed(2), AdjustNote: l.d.pay_adjust_note || '',
     })))
@@ -174,7 +173,7 @@ export default function Reports() {
       <h3>${esc(name)} — ${money(driverTotal(name))} ${isPaid(name) ? '(PAID)' : paymentRecord(name) ? `(REVIEW: recorded ${money(settlement(name).paidAmount)}, balance ${money(settlement(name).balance)})` : ''}</h3>
       <table><tr><th>Customer</th><th>Vehicle</th><th>Delivered</th><th>Value</th><th>+/-</th><th>Total</th></tr>
       ${(payTally[name] || []).map(l => `<tr><td>${esc(l.d.customer_name)}</td><td>${esc(vehicleLabel(l.d))}</td>
-        <td>${l.d.delivered_at ? new Date(l.d.delivered_at).toLocaleString() : ''}</td>
+        <td>${l.d.delivered_at ? new Date(l.d.delivered_at).toLocaleString('en-US', { timeZone: 'America/New_York' }) : ''}</td>
         <td>${money(l.base)}</td><td>${l.adj ? money(l.adj) : '-'}</td><td>${money(l.base + l.adj)}</td></tr>`).join('')}
       ${extraLines(name).map(x=>`<tr><td>${esc(x.description)}</td><td>${esc(x.category)}</td><td>${esc(x.work_date)}</td><td>${money(x.amount)}</td><td>—</td><td>${money(x.amount)}</td></tr>`).join('')}
       </table>`).join('')
