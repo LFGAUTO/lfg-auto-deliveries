@@ -60,3 +60,11 @@
 .driver-mobile .run-head h3{text-transform:capitalize}
 .driver-mobile .run-dock:has(button:disabled){position:relative}
 .driver-mobile .driver-job .run-more:not([open])>:not(summary){display:none}
+
+.driver-mobile .run-tabs>.driver-tutorial-trigger{color:#ebc974}
+.driver-tutorial-dialog{box-sizing:border-box;width:min(530px,calc(100% - 24px));max-height:92vh;max-height:92dvh;padding:16px;border:1px solid #554725;border-radius:14px;background:#151515;color:#f6f3eb;overflow:auto}
+.driver-tutorial-dialog::backdrop{background:rgba(0,0,0,.78)}
+.driver-tutorial-header{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin-bottom:10px}
+.driver-tutorial-header h2,.driver-tutorial-header p{margin:0 0 5px}
+.driver-tutorial-header .btn{min-height:44px}
+.driver-tutorial-dialog video{display:block;margin:auto;width:100%;max-height:70vh;max-height:70dvh;object-fit:contain;background:#000}
