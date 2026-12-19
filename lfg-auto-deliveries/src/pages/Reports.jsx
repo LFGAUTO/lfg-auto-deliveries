@@ -134,6 +134,14 @@ export default function Reports() {
   const settlement = (name) => payrollSettlement(paymentRecord(name), driverTotal(name), (payTally[name] || []).length)
   const isPaid = (name) => settlement(name).settled
 
+  const recorded = payNames.reduce((sum,n)=>sum+settlement(n).paidAmount,0)
+  const outstanding = payNames.reduce((sum,n)=>sum+Math.max(0,settlement(n).balance),0)
+  const [history,setHistory] = useState(null)
+  async function showHistory(){
+    const {data,error}=await supabase.from('delivery_payment_history').select('event,driver_name,week_start,changed_at,previous_record,new_record').eq('week_start',pStartISO).order('id',{ascending:false})
+    if(error){toast('Unable to load payment history');return}
+    setHistory({week:pStartISO,entries:data})
+  }
   async function markPaid(name) {
     if(payError || payLoading) {toast('Wait for payroll to load successfully');return}
     const total = driverTotal(name)
@@ -146,12 +154,15 @@ export default function Reports() {
       deliveries: (payTally[name] || []).length, paid_by: userName, paid_at: new Date().toISOString(),
     }, { onConflict: 'driver_name,week_start' })
     if (error) { toast("Couldn't mark paid — try again"); return }
-    toast(`${name} marked paid`); load()
+    setHistory(null); toast(`${name} marked paid`); load()
   }
   async function unmarkPaid(name) {
     if (!confirm(`Undo PAID for ${name} (${payLabel})?`)) return
-    await supabase.from('payroll_paid').delete().eq('driver_name', name).eq('week_start', pStartISO)
-    toast('Paid status removed'); load()
+    const prior = paymentRecord(name)
+    if (!prior || payLoading || payError) return
+    const {error} = await supabase.from('payroll_paid').delete().eq('id',prior.id).eq('paid_at',prior.paid_at).eq('driver_name',name).eq('week_start',pStartISO).select('id').single()
+    if(error){toast('Could not undo payment. Refresh and review the record.');load();return}
+    setHistory(null); toast('Paid status removed'); load()
   }
   function exportPay() {
     const rows = []
@@ -183,7 +194,7 @@ export default function Reports() {
       th,td{border-bottom:1px solid #eee;padding:5px 8px;text-align:left}th{color:#666}
       .tot{font-size:18px;font-weight:800;margin-top:10px}</style>
       <h1>LFG AUTO — Driver Payroll</h1><div>Pay week (Sat–Fri): ${payLabel}</div>
-      ${body}<div class="tot">Grand total: ${money(grandTotal)}</div>
+      ${body}<div class="tot">Earned: ${money(grandTotal)} · Recorded paid: ${money(recorded)} · Outstanding: ${money(outstanding)}</div>
       <script>window.onload=function(){window.print()}</script>`
     const w = window.open('', '_blank'); if (!w) { toast('Allow pop-ups to print'); return }
     w.document.write(html); w.document.close()
@@ -268,12 +279,16 @@ export default function Reports() {
           {payError && <p role="alert">{payError} <button className="btn ghost sm" onClick={load}>Retry</button></p>}
           {addingPay && <ExtraPay drivers={drivers} date={pStartISO} onClose={()=>setAddingPay(false)} onSaved={()=>{setAddingPay(false);toast('Extra pay saved to the work date’s payroll week');load()}}/>}
 
-          <div className="kpis" style={{ marginTop: 14 }}>
-            <div className="kpi gold"><div className="n">{money(grandTotal)}</div><div className="k">Total owed this week</div></div>
+          {!payError && !payLoading && <><div className="kpis" style={{ marginTop: 14 }}>
+            <div className="kpi"><div className="n">{money(recorded)}</div><div className="k">Recorded paid</div></div>
+            <div className="kpi"><div className="n">{money(outstanding)}</div><div className="k">Outstanding</div></div>
+            <div className="kpi gold"><div className="n">{money(grandTotal)}</div><div className="k">Earned</div></div>
             <div className="kpi"><div className="n">{payDone.length}</div><div className="k">Payable deliveries</div></div>
             <div className="kpi"><div className="n">{payNames.length}</div><div className="k">Drivers</div></div>
           </div>
 
+          <button className="btn ghost sm" style={{marginTop:12}} onClick={()=>history?.week===pStartISO?setHistory(null):showHistory()}>{history?.week===pStartISO?'Hide payment history':'Payment history'}</button>
+          {history?.week===pStartISO && <div className="card">{!history.entries.length && 'No recorded payments.'}{history.entries.map((h,i)=><p className="meta" key={i}>{h.driver_name} · {({BASELINE:'Opening record',INSERT:'Marked paid',UPDATE:'Revised',DELETE:'Undone'})[h.event]} · {h.previous_record && money(h.previous_record.amount)+' → '}{money(h.new_record?.amount)} · {fmtDateTime(h.event==='BASELINE'?h.new_record.paid_at:h.changed_at)}</p>)}</div>}</>}
           {payNames.length === 0 && <div className="muted" style={{ marginTop: 14 }}>No payable work in this week.</div>}
 
           <div className="grid" style={{ marginTop: 14 }}>

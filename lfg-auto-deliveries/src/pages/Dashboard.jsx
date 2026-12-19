@@ -1,3 +1,4 @@
+import { requiresCod } from '../lib/cod.js'
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
@@ -49,7 +50,10 @@ export default function Dashboard() {
   const todayJobs = deliveries.filter(d => d.delivery_date === today)
   const deliveredToday = deliveries.filter(d => easternDay(d.delivered_at) === today)
   const pending = deliveries.filter(d => d.closeout_required)
-  const runs = deliveries.filter(d => !d.archived && (!d.delivery_date || d.delivery_date <= today))
+  const runs = todayJobs.filter(d => !d.archived)
+  const overdue = deliveries.filter(d => !d.archived && d.delivery_date && d.delivery_date < today)
+  const undated = deliveries.filter(d => !d.archived && !d.delivery_date)
+  const lanes = jobs => (<div className="dispatch-lanes">{jobs.map(d => <button key={d.id} className={'dispatch-job' + (selected === d.id ? ' selected' : '')} onClick={() => setSelected(d.id)}><div className="row spread"><span className="eyebrow">{fmtClock(d.dealer_by_time) || 'Time needed'} · {dayLabel(d.delivery_date)}</span><StatusPill status={d.status} /></div><strong>{d.customer_name}</strong><p>{vehicleLabel(d)}</p><p className="gold" style={{fontWeight:600}}>Drivers: {driverNames(d).join(' & ') || 'Unassigned'}</p><div className="route-caption">{d.dealership_name || 'Dealer needed'} → Customer{d.is_trade ? ` → ${tradeDestination(d)}` : ''}</div><p className="meta">Customer: {custWindow(d) || 'Window needed'}</p><span className="meta">{d.is_ready ? 'Live' : 'Draft'}{driverNames(d).length > 1 ? ' · Two-driver job' : ''}{requiresCod(d) && !d.cod_received ? ' · COD required' : ''}</span></button>)}</div>)
   const focus = deliveries.find(d => d.id === selected)
   return <>
     <div className="page-heading"><div><div className="eyebrow">{dayLabel(today)} · Dispatch</div><h1 className="h1">Every delivery. In view.</h1><p className="sub">{updated ? `Updated ${fmtDateTime(updated)}` : 'Connecting to operations…'}</p></div><div className="row"><Link className="btn ghost sm" to="/board" target="_blank">Open TV board ↗</Link><Link className="btn gold sm" to="/deliveries">Manage deliveries →</Link></div></div>
@@ -60,7 +64,9 @@ export default function Dashboard() {
       <DispatchAlerts />
       <h2 className="section-title">Today’s delivery runs</h2>
       {!runs.length && <div className="empty-state">No active runs for today.</div>}
-      <div className="dispatch-lanes">{runs.map(d => <button key={d.id} className={'dispatch-job' + (selected === d.id ? ' selected' : '')} onClick={() => setSelected(d.id)}><div className="row spread"><span className="eyebrow">{fmtClock(d.dealer_by_time) || 'Time needed'} · {dayLabel(d.delivery_date)}</span><StatusPill status={d.status} /></div><strong>{d.customer_name}</strong><p>{vehicleLabel(d)}</p><p className="gold" style={{fontWeight:600}}>Drivers: {driverNames(d).join(' & ') || 'Unassigned'}</p><div className="route-caption">{d.dealership_name || 'Dealer needed'} → Customer{d.is_trade ? ` → ${tradeDestination(d)}` : ''}</div><p className="meta">Customer: {custWindow(d) || 'Window needed'}</p><span className="meta">{d.is_ready ? 'Live' : 'Draft'}{driverNames(d).length > 1 ? ' · Two-driver job' : ''}{d.cod_required && !d.cod_received ? ' · COD required' : ''}</span></button>)}</div>
+      {lanes(runs)}
+      {!!overdue.length && <><h2 className="section-title">Overdue · {overdue.length}</h2>{lanes(overdue)}</>}
+      {!!undated.length && <><h2 className="section-title">Date needed · {undated.length}</h2>{lanes(undated)}</>}
       {focus && <section className="card detail-panel"><div className="page-heading"><div><h2>{focus.customer_name}</h2><p>{nextAction(focus)}</p></div><Link className="btn ghost sm" to="/deliveries">Edit delivery</Link></div><div className="trip-list"><p>Pickup: {focus.dealership_name} · {focus.dealership_address || 'Address needed'}</p><p>Customer: {focus.delivery_address || 'Address needed'}</p>{focus.is_trade && <p>Trade: {tradeDestination(focus)}</p>}{focus.return_plan && <p>After this run: {focus.return_plan}</p>}</div></section>}
       {!!pending.length && <section><h2 className="section-title">Delivered · finish closeout</h2><div className="grid">{pending.map(d => <article className="card" key={d.id}><div className="dcard"><div><h3>{d.customer_name}</h3><p className="meta">{driverNames(d).join(' & ')} · {vehicleLabel(d)}</p></div><span className="meta">{outstanding(d).length} outstanding</span></div><Closeout delivery={d} onSaved={load} /></article>)}</div></section>}
       <h2 className="section-title">Upcoming deliveries</h2><div className="grid">{deliveries.filter(d => !d.archived && d.delivery_date > today).slice(0,8).map(d => <Link to="/deliveries" className="card dcard" key={d.id}><div><strong>{d.customer_name}</strong><p className="meta">{dayLabel(d.delivery_date)} · {driverNames(d).join(' & ') || 'Unassigned'}</p></div><StatusPill status={d.status} /></Link>)}</div>

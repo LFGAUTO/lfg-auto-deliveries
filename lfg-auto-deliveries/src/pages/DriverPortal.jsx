@@ -1,3 +1,4 @@
+import DriverPractice from '../components/DriverPractice'
 import { requiresCod } from '../lib/cod'
 import { driverVisibleNotes } from '../lib/customerPhoto'
 import DriverDealDetails, { dealMoney } from '../components/DriverDealDetails'
@@ -68,31 +69,11 @@ export default function DriverPortal() {
     if (!realName) { setPayInfo(null); return }
     let current = true
     ;(async () => {
-      if(!isAdmin){
-        const {data:r,error}=await driverRequest({action:'payroll'})
-        if(current && !error && r){const payment=payrollSettlement(r.payment,r.total,r.count);setPayInfo({total:r.total,count:r.count,extras:r.extras || [],paid:payment.settled,changed:payment.changed,balance:payment.balance,label:r.label})}
-        return
-      }
-      const n = new Date(); const back = (n.getDay() + 1) % 7
-      const start = new Date(n); start.setDate(n.getDate() - back); start.setHours(0, 0, 0, 0)
-      const end = new Date(start); end.setDate(start.getDate() + 6); end.setHours(23, 59, 59, 999)
-      const { data } = await db.from('deliveries')
-        .select('pay_amount,pay_adjust,pay_exclude,driver1_name,driver2_name,delivered_at')
-        .gte('delivered_at', start.toISOString()).lte('delivered_at', end.toISOString())
-      let total = 0, count = 0
-      ;(data || []).forEach(d => {
-        if (d.pay_exclude) return
-        if (d.driver1_name === realName || d.driver2_name === realName) {
-          total += Number(d.pay_amount ?? 100) + Number(d.pay_adjust || 0); count++
-        }
-      })
-      const { data: pd } = await db.from('payroll_paid').select('driver_name,amount,deliveries')
-        .eq('driver_name', realName).eq('week_start', start.toISOString().slice(0, 10))
-      const { data: extraPay, error: extraError } = await db.from('payroll_extras').select('*').eq('driver_name',realName).eq('voided',false).gte('work_date',start.toISOString().slice(0,10)).lte('work_date',end.toISOString().slice(0,10))
-      if(extraError){setPayInfo(null);return}
-      total += (extraPay || []).reduce((sum,x)=>sum+Number(x.amount),0)
-      const payment = payrollSettlement(pd?.[0], total, count)
-      setPayInfo({ total, count, extras:extraPay || [], paid: payment.settled, changed: payment.changed, balance: payment.balance, label: `${start.toLocaleDateString()} – ${end.toLocaleDateString()}` })
+      const {data:r,error}=isAdmin ? await supabase.rpc('driver_payroll',{payload:{driver_name:realName,week_offset:0}}) : await driverRequest({action:'payroll'})
+      if(!current) return
+      if(error || !r){setPayInfo(null);return}
+      const payment=payrollSettlement(r.payment,r.total,r.count)
+      setPayInfo({driver:realName,total:Number(r.total),count:r.count,extras:r.extras || [],paid:payment.settled,changed:payment.changed,balance:payment.balance,label:r.label})
     })()
     return () => { current=false }
   }, [actor, isAdmin, rows])
@@ -138,23 +119,23 @@ export default function DriverPortal() {
       </div>
 
       <div className="content">
-        <nav className="quick-actions" aria-label="Driver navigation"><a className="btn gold" href="/driver" aria-current="page">Deliveries</a><a className="btn ghost" href={isAdmin && actor ? `/driver/payroll?driver=${encodeURIComponent(actor)}` : "/driver/payroll"}>Payroll</a></nav>
+        <nav className="quick-actions" aria-label="Driver navigation"><a className="btn gold" href="/driver" aria-current="page">Deliveries</a><a className="btn ghost" href={isAdmin && actor ? `/driver/payroll?driver=${encodeURIComponent(actor)}` : "/driver/payroll"}>Payroll</a><DriverPractice />{isAdmin && <a className="btn ghost sm" href="/">Dispatch</a>}</nav>
         <div className="page-heading"><div><div className="eyebrow">LFG driver operations</div><h1 className="h1">{actor ? `Your day, ${actor}.` : 'Your delivery day.'}</h1><p className="sub">{isAdmin ? "Choose a driver to preview their deliveries." : "Your assigned deliveries and personal pay. Use controls only while parked."}</p></div><a className="btn ghost sm" href={`tel:${DISPATCH_PHONE}`}>Contact dispatch · Jess</a></div>
         {isAdmin && <label className="fld driver-picker"><span>Driver</span><select value={pick} onChange={e => setPick(e.target.value)}><option value="all">All drivers · view only</option>{drivers.map(dr => <option key={dr.id} value={dr.name}>{dr.name}</option>)}<option value="__un__">Unassigned · view only</option></select></label>}
         {isAdmin && !actor && <p className="meta" role="status">Choose your name above to update a delivery. All drivers is a view-only list.</p>}
-        <PhoneAlerts fixedDriver={isAdmin ? null : driverName} drivers={drivers} onPhone={name => { setAlertPhone(name); isAdmin && setPick(current => linkedDelivery || current === 'all' ? name : current) }} />
-        {payInfo && <div className="earnings-bar"><div><strong>${payInfo.total.toFixed(2)} this week</strong><p className="meta">{payInfo.count} deliveries{payInfo.extras?.length ? ' + '+payInfo.extras.length+' extra pay entries' : ''} · {payInfo.label}</p></div><span>{payInfo.paid ? 'Paid' : payInfo.changed ? (payInfo.balance > 0 ? `$${payInfo.balance.toFixed(2)} pending` : 'Pay adjustment under review') : 'Pending'}</span></div>}
+        <PhoneAlerts fixedDriver={isAdmin ? null : driverName} drivers={drivers} onPhone={name => { setAlertPhone(name); isAdmin && linkedDelivery && setPick(name) }} />
+        {payInfo && payInfo.driver===actor && <div className="earnings-bar"><div><strong>${payInfo.total.toFixed(2)} this week</strong><p className="meta">{payInfo.count} deliveries{payInfo.extras?.length ? ' + '+payInfo.extras.length+' extra pay entries' : ''} · {payInfo.label}</p></div><span>{payInfo.paid ? 'Paid' : payInfo.changed ? (payInfo.balance > 0 ? `$${payInfo.balance.toFixed(2)} pending` : 'Pay adjustment under review') : 'Pending'}</span></div>}
         {payInfo?.extras?.length>0 && <details className="card"><summary>Extra pay this week</summary>{payInfo.extras.map((x,i)=><p key={i} className="meta">{x.work_date} · {x.category}{x.description?' — '+x.description:''} · ${Number(x.amount).toFixed(2)}</p>)}</details>}
         {loading && <p role="status">Loading deliveries…</p>}
         {loadError && <div className="error-banner" role="alert">{loadError}<button className="btn ghost sm" onClick={load}>Retry</button></div>}
         {(() => {
-          const shown = rows.filter(d => (d.is_ready || d.closeout_required) && (isAdmin ? (d.id === linkedDelivery || pick === 'all' || (pick === '__un__' ? !driverNames(d).length : driverNames(d).includes(pick))) : driverNames(d).includes(actor)))
+          const shown = rows.filter(d => (d.is_ready || d.closeout_required) && (isAdmin ? ((d.id === linkedDelivery && !actor) || pick === 'all' || (pick === '__un__' ? !driverNames(d).length : driverNames(d).includes(pick))) : driverNames(d).includes(actor)))
           return <>{!loading && !loadError && !shown.length && <div className="empty-state">You’re all caught up. New live deliveries appear here automatically.</div>}
           {['Overdue', 'Today', 'Upcoming', 'Date needed', 'Finish your returns'].map(group => {
             const jobs = shown.filter(d => dateGroup(d) === group)
             if (!jobs.length) return null
             return <section key={group}><h2 className="section-title">{group} · {jobs.length}</h2><div className="driver-jobs">{jobs.map(d => <article id={"delivery-" + d.id} className="card driver-job" key={d.id}>
-              <DriverAcknowledgment job={pushJobs.find(j => j.delivery_id === d.id && j.revision === d.push_revision)} phone={alertPhone} onSaved={loadPushJobs} />
+              {actor && <DriverAcknowledgment job={pushJobs.find(j => j.delivery_id === d.id && j.revision === d.push_revision)} phone={alertPhone} onSaved={loadPushJobs} />}
               <div className="dcard"><div><div className="eyebrow">{dayLabel(d.delivery_date)}</div><h2 className="cn">{d.customer_name}</h2><p className="meta">Customer phone: {d.customer_phone ? <a className="gold" href={`tel:${d.customer_phone.replace(/[^+0-9]/g, '')}`} aria-label={`Call ${d.customer_name} at ${d.customer_phone}`}>{d.customer_phone}</a> : 'Not provided'}</p><p className="meta">{vehicleLabel(d)}{d.color ? ` · ${d.color}` : ''}</p></div><StatusPill status={d.status} /></div>
               <DriverDealDetails delivery={d} />
               {!requiresCod(d) && <p className="driver-note">No COD</p>}
@@ -162,16 +143,16 @@ export default function DriverPortal() {
               <div className="trip-list"><div><span>01</span><div><strong>{d.dealership_name || 'Pickup'}</strong><p>{d.dealership_address || 'Pickup address not provided'}</p></div></div><div><span>02</span><div><strong>Customer handoff</strong><p>{d.delivery_address || 'Address needed'}</p></div></div>{d.is_trade && <div><span>03</span><div><strong>Trade / lease return</strong><p>{tradeDestination(d)}</p><p>{d.trade_notes}</p></div></div>}{d.return_plan && <div><span>→</span><div><strong>After this run</strong><p>{d.return_plan}</p></div></div>}</div>
               <div className="quick-actions">{d.dealership_address && <a className="btn ghost" href={directions(d.dealership_address)} target="_blank" rel="noreferrer">Navigate to dealer</a>}{d.delivery_address && <a className="btn ghost" href={directions(d.delivery_address)} target="_blank" rel="noreferrer">Navigate to customer</a>}{d.customer_phone && <a className="btn ghost" href={`tel:${d.customer_phone.replace(/[^+0-9]/g, '')}`}>Call customer</a>}</div>
               <p className="meta">Drivers: {driverNames(d).join(' & ') || 'Unassigned'}</p>
-              {requiresCod(d) && <div className="payment-callout"><span>{d.cod_received ? 'COD collected' : 'Collect at handoff'}</span><strong>{dealMoney(d.cod_amount)} · {d.cod_type || 'Payment method not provided'}</strong><p>Payable to {d.cod_made_out_to || 'Not provided'}</p></div>}
+              {requiresCod(d) && <div className="payment-callout"><span>{d.cod_received ? 'COD collected' : 'Collect at handoff'}</span><strong>{dealMoney(d.cod_amount)} · {d.cod_type || 'Payment method not provided'}</strong>{!d.cod_received && <p>Payable to {d.cod_made_out_to || 'Not provided'}</p>}</div>}
               {driverVisibleNotes(d.admin_notes) && <div className="driver-note">{driverVisibleNotes(d.admin_notes)}</div>}
               <div className="next-step"><span className="eyebrow">Your next step</span><p>{nextAction(d)}</p></div>
               {statusError?.id === d.id && <p className="error-banner" role="alert">{statusError.message}</p>}
-              {d.status === 'assigned' && <button disabled={!!busyId} className="btn gold xl" onClick={() => setStatus(d, 'at_dealer', 'at_dealer_at')}>{busyId === d.id ? 'Saving arrival…' : 'I’m at the dealer →'}</button>}
-              {d.status === 'at_dealer' && <button disabled={!!busyId} className="btn gold xl" onClick={() => { if (!actor) { setStatusError({id:d.id,message:'Choose your name in the Driver menu above, then tap again.'}); return } if (confirm('Confirm VIN matches, vehicle condition checked, and keys / paperwork collected?')) setStatus(d, 'en_route', 'en_route_at') }}>{busyId === d.id ? 'Saving departure…' : 'Vehicle checked · En route →'}</button>}
+              {d.status === 'assigned' && <button disabled={!actor || !!busyId} className="btn gold xl" onClick={() => setStatus(d, 'at_dealer', 'at_dealer_at')}>{busyId === d.id ? 'Saving arrival…' : 'I’m at the dealer →'}</button>}
+              {d.status === 'at_dealer' && <button disabled={!actor || !!busyId} className="btn gold xl" onClick={() => { if (!actor) { setStatusError({id:d.id,message:'Choose your name in the Driver menu above, then tap again.'}); return } if (confirm('Confirm VIN matches, vehicle condition checked, and keys / paperwork collected?')) setStatus(d, 'en_route', 'en_route_at') }}>{busyId === d.id ? 'Saving departure…' : 'Vehicle checked · En route →'}</button>}
               {d.status === 'en_route' && <button disabled={!actor} className="btn gold xl" onClick={() => setDeliverFor(d)}>Complete customer handoff →</button>}
               </>}
               <DeliveryPhotos delivery={d} />
-              {d.delivered_at && <Closeout delivery={d} actor={actor} onSaved={load} />}
+              {d.delivered_at && <Closeout delivery={d} readOnly={!actor} actor={actor} onSaved={load} />}
               <div className="quick-actions"><button disabled={!actor} className="btn danger" onClick={() => setIssueFor(d)}>Report issue</button><a className="btn ghost" href={`tel:${DISPATCH_PHONE}`}>Call Jess</a><button className="btn ghost" onClick={() => printDeliveryPacket(d)}>Checklist PDF</button></div>
             </article>)}</div></section>
           })}</>
@@ -209,7 +190,7 @@ function DeliverModal({ d, onClose, onDone }) {
   const saved = (() => { try { return JSON.parse(localStorage.getItem(KEY) || '{}') } catch { return {} } })()
 
   const [phase, setPhase] = useState(0)
-  const [codReceived, setCodReceived] = useState(saved.codReceived ?? !!d.cod_received)
+  const [codReceived, setCodReceived] = useState(!!d.cod_received || (saved.codAmount === d.cod_amount && !!saved.codReceived))
   const [codException, setCodException] = useState(saved.codException || '')
   const [tradeReceived, setTradeReceived] = useState(saved.tradeReceived ?? !!d.trade_picked_up_at)
   const [sig, setSig] = useState(saved.sig || null)
@@ -233,7 +214,7 @@ function DeliverModal({ d, onClose, onDone }) {
 
   // Auto-save the parts we safely can (urls + fields) so a reload doesn't wipe progress.
   useEffect(() => {
-    const draft = { codReceived, codException, tradeReceived, sig, ok, notes, tasks, eContract, refusedPic, pendingPic, clientUrl, contractUrl, tradeUrl, extraUrls }
+    const draft = { codAmount:d.cod_amount, codReceived, codException, tradeReceived, sig, ok, notes, tasks, eContract, refusedPic, pendingPic, clientUrl, contractUrl, tradeUrl, extraUrls }
     try { localStorage.setItem(KEY, JSON.stringify(draft)) } catch {}
   }, [codReceived, codException, tradeReceived, sig, ok, notes, tasks, eContract, refusedPic, pendingPic, clientUrl, contractUrl, tradeUrl, extraUrls])
 
@@ -328,7 +309,7 @@ function DeliverModal({ d, onClose, onDone }) {
         <input type="checkbox" checked={ok} onChange={e => setOk(e.target.checked)} /> Delivered in acceptable condition
       </label>
       {!requiresCod(d) && <p className="driver-note">No COD</p>}
-      {requiresCod(d) && <div className="payment-callout"><strong>Collect {dealMoney(d.cod_amount)} · {d.cod_type || 'Payment method not provided'}</strong><p>Payable to {d.cod_made_out_to || 'Not provided'}</p><label className="check"><input type="checkbox" checked={codReceived} onChange={e => setCodReceived(e.target.checked)} />COD collected</label>{!codReceived && <label className="fld"><span>Payment issue (if not collected)</span><textarea value={codException} onChange={e => setCodException(e.target.value)} /></label>}</div>}
+      {requiresCod(d) && <div className="payment-callout"><strong>{codReceived ? "COD collected" : "Collect"} {dealMoney(d.cod_amount)} · {d.cod_type || 'Payment method not provided'}</strong>{!codReceived && <p>Payable to {d.cod_made_out_to || 'Not provided'}</p>}<label className="check"><input type="checkbox" disabled={!!d.cod_received} checked={codReceived} onChange={e => setCodReceived(e.target.checked)} />COD collected</label>{!codReceived && <label className="fld"><span>Payment issue (if not collected)</span><textarea value={codException} onChange={e => setCodException(e.target.value)} /></label>}</div>}
       {d.is_trade && <label className="check"><input type="checkbox" checked={tradeReceived} onChange={e => setTradeReceived(e.target.checked)} />Trade vehicle and keys received</label>}
       <div className="section-title">Delivery Tasks</div>
       <label className="check"><input type="checkbox" checked={tasks.bt} onChange={tog('bt')} /> Set up Bluetooth</label>

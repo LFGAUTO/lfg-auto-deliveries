@@ -16,6 +16,12 @@ export default function Deliveries() {
   const { profile, userName } = useAuth()
   const toast = useToast()
   const [deliveries, setDeliveries] = useState([])
+  const [availability,setAvailability]=useState(null)
+  const warnings=(d,list)=>[d.driver1_name,d.driver2_name].filter(Boolean).flatMap(name=>{
+    const a=list?.find(s=>s.driver===name)
+    const issue=!list?'Unable to verify driver access':!a?'Missing from roster':!a.login_active?'No active driver login':!a.alerts_enabled?'No alert device':''
+    return issue ? [name+' · '+issue] : []
+  })
   const [drivers, setDrivers] = useState([])
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState('')
@@ -42,6 +48,8 @@ export default function Deliveries() {
     setLoadError(''); setDeliveries(data || [])
     const { data: drv } = await supabase.from('drivers_roster').select('*').order('name')
     setDrivers(drv || [])
+    const status=await supabase.rpc('delivery_roster_status')
+    setAvailability(status.data)
   }
   useRefresh(load)
 
@@ -58,6 +66,9 @@ export default function Deliveries() {
   async function notifyDriver(d) {
     if (d.is_ready) return
     if (!d.driver1_name && !d.driver2_name) { toast('Assign a driver before making this delivery live'); return }
+    const status=await supabase.rpc('delivery_roster_status')
+    const issues=warnings(d,status.data)
+    if(issues.length && !confirm(issues.join('\n')+'\nContact the driver directly if needed. Continue anyway?')) return
     if (!confirm(`Make ${d.customer_name}'s delivery visible to drivers? Assigned drivers with alerts enabled will receive a push notification.`)) return
     setPublishing(d.id)
     const { error } = await supabase.from('deliveries').update({ is_ready: true, published_at: new Date().toISOString() }).eq('id', d.id)
@@ -80,8 +91,10 @@ export default function Deliveries() {
     const reason = prompt('Reason for this status correction:')
     if (!reason?.trim()) return
     const patch = { status: newStatus, ...(newStatus === 'delivered' ? { archived: true, closeout_required: true } : {}) }
-    if (STAMP[newStatus]) patch[STAMP[newStatus]] = new Date().toISOString()
-    const { error } = await supabase.from('deliveries').update(patch).eq('id', d.id)
+    if (ORDER.indexOf(newStatus)<ORDER.indexOf(d.status)) {
+      for(const step of ORDER.slice(ORDER.indexOf(newStatus)+1)) patch[STAMP[step]]=null
+    } else if (STAMP[newStatus]) patch[STAMP[newStatus]] = new Date().toISOString()
+    const { error } = await supabase.from('deliveries').update(patch).eq('id', d.id).eq('status',d.status).select('id').single()
     if (error) { toast("Couldn't update the status — try again."); return }
     await supabase.from('activity_log').insert({
       delivery_id: d.id, user_id: profile.id, user_name: userName,
@@ -131,6 +144,7 @@ export default function Deliveries() {
                 <div className="meta">{vehicleLabel(d)}</div>
                 <div className="meta">🧑‍✈️ {driverName(d)} · 📅 {dayLabel(d.delivery_date)} {d.delivery_time || ''}</div>
                 {d.dealership_name && <div className="meta">🏢 {d.dealership_name}</div>}
+                {availability && warnings(d,availability).map(msg=><div className="meta" style={{color:"#e8c35a"}} key={msg}>{msg}</div>)}
                 {d.is_ready
                   ? <div className="meta" style={{ color: '#7bd88f' }}>✓ Live in driver app</div>
                   : <div className="meta" style={{ color: '#e8c35a' }}>⏳ Draft — not visible to drivers yet</div>}
