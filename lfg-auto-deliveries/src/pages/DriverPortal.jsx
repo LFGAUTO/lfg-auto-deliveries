@@ -163,6 +163,14 @@ export default function DriverPortal() {
                 <strong>{d.cod_received?'COD collected':'Collect at handoff'} · {dealMoney(d.cod_amount)}</strong>
                 {!d.cod_received && <span>{d.cod_type || 'Confirm method'} · Payable to {d.cod_made_out_to || 'Confirm with Jess'}</span>}
               </div>}
+              {!d.delivered_at && <div className="run-dock">
+                              {statusError?.id === d.id && <p className="error-banner" role="alert">{statusError.message}</p>}
+                <div className="run-caption">{d.customer_name} · {nextAction(d)}</div>
+                              {d.status === 'assigned' && <button disabled={!actor || !!busyId} className="btn gold xl" onClick={() => setStatus(d, 'at_dealer', 'at_dealer_at')}>{busyId === d.id ? 'Saving arrival…' : 'I’m at the dealer →'}</button>}
+                              {d.status === 'at_dealer' && <button disabled={!actor || !!busyId} className="btn gold xl" onClick={() => { if (!actor) { setStatusError({id:d.id,message:'Choose your name in the Driver menu above, then tap again.'}); return } if (confirm('Confirm VIN matches, vehicle condition checked, and keys / paperwork collected?')) setStatus(d, 'en_route', 'en_route_at') }}>{busyId === d.id ? 'Saving departure…' : 'Vehicle checked · En route →'}</button>}
+                              {d.status === 'en_route' && <button disabled={!actor} className="btn gold xl" onClick={() => setDeliverFor(d)}>Complete customer handoff →</button>}
+              </div>}
+
               <div className="run-tools">
                 {d.customer_phone ? <a className="btn ghost" href={`tel:${d.customer_phone.replace(/[^+0-9]/g,'')}`}>Call customer</a> : <span className="meta">No customer phone</span>}
                 <a className="btn ghost" href={`tel:${DISPATCH_PHONE}`}>Call Jess</a>
@@ -176,13 +184,7 @@ export default function DriverPortal() {
                 <button className="btn ghost" onClick={()=>printDeliveryPacket(d)}>Checklist PDF</button>
               </details>
                             <DeliveryPhotos delivery={d} />
-              {!d.delivered_at && <div className="run-dock">
-                              {statusError?.id === d.id && <p className="error-banner" role="alert">{statusError.message}</p>}
-                <div className="run-caption">{d.customer_name} · {nextAction(d)}</div>
-                              {d.status === 'assigned' && <button disabled={!actor || !!busyId} className="btn gold xl" onClick={() => setStatus(d, 'at_dealer', 'at_dealer_at')}>{busyId === d.id ? 'Saving arrival…' : 'I’m at the dealer →'}</button>}
-                              {d.status === 'at_dealer' && <button disabled={!actor || !!busyId} className="btn gold xl" onClick={() => { if (!actor) { setStatusError({id:d.id,message:'Choose your name in the Driver menu above, then tap again.'}); return } if (confirm('Confirm VIN matches, vehicle condition checked, and keys / paperwork collected?')) setStatus(d, 'en_route', 'en_route_at') }}>{busyId === d.id ? 'Saving departure…' : 'Vehicle checked · En route →'}</button>}
-                              {d.status === 'en_route' && <button disabled={!actor} className="btn gold xl" onClick={() => setDeliverFor(d)}>Complete customer handoff →</button>}
-              </div>}
+
             </article>)}</div></section>
           })}</>
         })()}

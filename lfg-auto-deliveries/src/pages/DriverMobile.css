@@ -35,7 +35,7 @@
 .driver-mobile .run-tools .btn{padding:6px 3px;font-size:14px;line-height:1.25;width:100%;height:100%;white-space:normal}
 .driver-mobile .run-tools .meta{text-align:center;font-size:13px}
 .driver-mobile .btn,.driver-mobile .modal button{min-height:44px}
-.driver-mobile .run-dock{position:sticky;bottom:0;z-index:2;margin:8px -8px -8px;padding:9px 8px max(8px,env(safe-area-inset-bottom));border-radius:12px;background:#171717;box-shadow:0 -6px 13px #0005}
+.driver-mobile .run-dock{position:sticky;top:0;z-index:2;margin:8px -8px 6px;padding:9px 8px;border-radius:12px;background:#171717;box-shadow:0 6px 13px #0005}
 .driver-mobile .run-caption{font-size:13px;color:#ddd;margin-bottom:7px;line-height:1.3}
 .driver-mobile .run-dock .btn{width:100%;min-height:54px;font-size:16px;white-space:normal}
 .driver-mobile .run-dock .btn:disabled{opacity:.65}
@@ -54,3 +54,9 @@
 .driver-mobile .modal .btn{white-space:normal}
 .driver-mobile .run-tools .btn{font-size:13px}
 }
+
+.driver-mobile .topbar{position:relative;top:auto}
+.driver-mobile .run-tools,.driver-mobile .run-more,.driver-mobile .driver-job button{scroll-margin-top:115px}
+.driver-mobile .run-head h3{text-transform:capitalize}
+.driver-mobile .run-dock:has(button:disabled){position:relative}
+.driver-mobile .driver-job .run-more:not([open])>:not(summary){display:none}
