@@ -2,8 +2,8 @@ import { useEffect, useRef, useState } from 'react'
 import { supabase } from '../lib/supabase'
 
 const bucket = 'driver-training'
-const tutorial = 'lfg-driver-tutorial-2026-12.mp4'
-const playbackError = 'Couldn’t load the tutorial. Check your connection and try again.'
+const tutorial = 'lfg-driver-tutorial-2026-12-mobile.mp4'
+const playbackError = 'Couldn’t play the tutorial. Please try again.'
 
 export default function DriverTutorial() {
   const dialog = useRef(null)
