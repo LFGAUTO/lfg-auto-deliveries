@@ -1,5 +1,6 @@
 import './DriverMobile.css'
 import DriverPractice from '../components/DriverPractice'
+import DriverTutorial from '../components/DriverTutorial'
 import { requiresCod } from '../lib/cod'
 import { markReportedDelivery } from '../lib/issueStatus.js'
 import { driverVisibleNotes } from '../lib/customerPhoto'
@@ -124,6 +125,7 @@ export default function DriverPortal() {
         <nav className="run-tabs" aria-label="Driver navigation">
           <a href="/driver" aria-current="page">Deliveries</a>
           <a href={isAdmin && actor ? `/driver/payroll?driver=${encodeURIComponent(actor)}` : "/driver/payroll"}>Payroll</a>
+          <DriverTutorial />
           <DriverPractice />
           {isAdmin && <a href="/">Dispatch</a>}
         </nav>
