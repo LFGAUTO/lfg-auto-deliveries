@@ -11,7 +11,7 @@ const EMPTY = {
   customer_name: '', customer_phone: '', delivery_address: '',
   delivery_date: '', delivery_time: '', driver1_name: '', driver2_name: '',
   dealer_by_time: '', cust_window_start: '', cust_window_end: '', cust_window_text: '',
-  dealership_name: '', dealership_contact: '', dealership_phone: '',
+  dealership_name: '', dealership_contact: '', dealership_phone: '', lfg_broker_contact: '',
   vin: '', vyear: '', make: '', model: '', color: '',
   monthly_payment: '', miles_per_year: '', contract_type: '',
   is_trade: false, trade_kind: 'trade', trade_year: '', trade_make: '', trade_model: '', trade_vin: '', trade_notes: '',
@@ -105,6 +105,7 @@ export default function DeliveryForm({ existing, drivers, onClose, onSaved }) {
       dealership_name: clean(f.dealership_name),
       dealership_contact: clean(f.dealership_contact),
       dealership_phone: clean(f.dealership_phone),
+      lfg_broker_contact: f.lfg_broker_contact.trim() || null,
       vin: clean(f.vin),
       vyear: clean(f.vyear),
       make: clean(f.make),
@@ -233,9 +234,10 @@ export default function DeliveryForm({ existing, drivers, onClose, onSaved }) {
       </div>
       {choice('dealership_address', 'Dealer pickup address', dealerRows.map(r => r.dealership_address), { placeholder: 'Full address for driver navigation' })}
       <div className="fg2">
-        {choice('dealership_phone', 'Salesman', choices.values('dealership_phone'))}
+        {choice('dealership_phone', 'Dealer salesperson / phone', choices.values('dealership_phone'))}
         {field('vin', 'VIN')}
       </div>
+      <label className="fld"><span>LFG broker contact</span><input value={f.lfg_broker_contact} onChange={set('lfg_broker_contact')} placeholder="LFG broker name and dispatch contact" maxLength={160} /></label>
       <div className="fg2">
         {choice('vyear', 'Year', years)}
         {choice('make', 'Make', makes)}

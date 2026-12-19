@@ -28,7 +28,8 @@ export default function DriverDealDetails({ delivery: d }) {
     <dl>{fields.map(([label, value]) => <div key={label} className={label === 'VIN' ? 'deal-wide' : undefined}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
     <dl className="deal-handoff-details">
       <div><dt>Dealer contact</dt><dd>{text(d.dealership_contact)}</dd></div>
-      <div><dt>Salesman / broker</dt><dd>{text(d.dealership_phone)}</dd></div>
+      <div><dt>Dealer salesperson / phone</dt><dd>{text(d.dealership_phone)}</dd></div>
+      <div><dt>LFG broker</dt><dd>{d.lfg_broker_contact?.trim() || 'Not listed · contact Jess'}</dd></div>
       <div className="deal-wide"><dt>Paperwork</dt><dd>{paperwork[d.paperwork_status] || text(d.paperwork_status)}</dd></div>
     </dl>
     {d.is_trade && <div className="deal-trade-details">

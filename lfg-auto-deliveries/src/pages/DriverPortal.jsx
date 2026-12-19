@@ -1,6 +1,7 @@
 import './DriverMobile.css'
 import DriverPractice from '../components/DriverPractice'
 import { requiresCod } from '../lib/cod'
+import { markReportedDelivery } from '../lib/issueStatus.js'
 import { driverVisibleNotes } from '../lib/customerPhoto'
 import DriverDealDetails, { dealMoney } from '../components/DriverDealDetails'
 import DeliveryPhotos from '../components/DeliveryPhotos'
@@ -166,8 +167,9 @@ export default function DriverPortal() {
               {!d.delivered_at && <div className="run-dock">
                               {statusError?.id === d.id && <p className="error-banner" role="alert">{statusError.message}</p>}
                 <div className="run-caption">{d.customer_name} · {nextAction(d)}</div>
+                {d.status === 'at_dealer' && <p className="run-caption">Check Vehicle, VIN &amp; paperwork for contacts and VIN. When cleared, send your ETA in the customer group chat while parked.</p>}
                               {d.status === 'assigned' && <button disabled={!actor || !!busyId} className="btn gold xl" onClick={() => setStatus(d, 'at_dealer', 'at_dealer_at')}>{busyId === d.id ? 'Saving arrival…' : 'I’m at the dealer →'}</button>}
-                              {d.status === 'at_dealer' && <button disabled={!actor || !!busyId} className="btn gold xl" onClick={() => { if (!actor) { setStatusError({id:d.id,message:'Choose your name in the Driver menu above, then tap again.'}); return } if (confirm('Confirm VIN matches, vehicle condition checked, and keys / paperwork collected?')) setStatus(d, 'en_route', 'en_route_at') }}>{busyId === d.id ? 'Saving departure…' : 'Vehicle checked · En route →'}</button>}
+                              {d.status === 'at_dealer' && <button disabled={!actor || !!busyId} className="btn gold xl" onClick={() => { if (!actor) { setStatusError({id:d.id,message:'Choose your name in the Driver menu above, then tap again.'}); return } if (confirm('Confirm the app VIN matches the car, the walkaround is clear, applicable paperwork and keys are collected, and you sent the ETA in the customer group chat while parked.')) setStatus(d, 'en_route', 'en_route_at') }}>{busyId === d.id ? 'Saving departure…' : 'Vehicle checked · En route →'}</button>}
                               {d.status === 'en_route' && <button disabled={!actor} className="btn gold xl" onClick={() => setDeliverFor(d)}>Complete customer handoff →</button>}
               </div>}
 
@@ -205,11 +207,19 @@ export default function DriverPortal() {
         onDone={async ({ type, note, photo_url }) => {
           const { error: issueError } = await db.from('issues').insert({ delivery_id: issueFor.id, type, note, photo_url, created_by: profile.id, created_by_name: actor || userName })
           if (issueError) { toast('Issue could not be saved'); return }
-          const patch = issueFor.delivered_at ? {} : { status: 'issue' }
-          if (issueFor.status !== 'issue') patch.prev_status = issueFor.status
-          if (!issueFor.delivered_at) await db.from('deliveries').update(patch).eq('id', issueFor.id)
-          await logActivity(issueFor.id, `reported an issue on ${issueFor.customer_name}: ${type}`)
-          toast('Issue reported'); setIssueFor(null); load()
+          const job = issueFor
+          const marked = await markReportedDelivery(db, job)
+          if (marked.ok && marked.delivery) setRows(current => current.map(row => row.id === job.id ? marked.delivery : row))
+          if (marked.ok) {
+            toast('Issue reported')
+          } else {
+            const message = 'Your issue report was saved, but the delivery status could not be confirmed. Do not submit it again. Call Jess before leaving.'
+            setStatusError({ id: job.id, message })
+            toast(message)
+          }
+          setIssueFor(null)
+          void logActivity(job.id, `reported an issue on ${job.customer_name}: ${type}`).catch(() => {})
+          void load()
         }} />}
     </div>
   )
