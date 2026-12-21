@@ -56,7 +56,7 @@ export default function Archive() {
     if (!s) return rows
     return rows.filter(d => {
       const drv = [d.driver1_name, d.driver2_name].filter(Boolean).join(' ')
-      return [d.customer_name, d.vin, drv, d.delivery_date, d.make, d.model].join(' ').toLowerCase().includes(s)
+      return [d.customer_name, d.vin, drv, d.delivery_date, d.make, d.model, d.trade_plate_number].join(' ').toLowerCase().includes(s)
     })
   }, [rows, q])
 
@@ -135,6 +135,8 @@ export default function Archive() {
             <Field label="Type" value={view.trade_kind === 'lease_return' ? 'Lease Return' : 'Trade'} />
             <Field label="Vehicle" value={`${view.trade_year || ''} ${view.trade_make || ''} ${view.trade_model || ''}`} />
             <Field label="VIN" value={view.trade_vin} />
+            <Field label="Plate number" value={view.trade_plate_number} />
+            <Field label="Plate status" value={{mvc_pending:'Waiting for MVC',client:'Given back to client',mvc_returned:'Returned to MVC'}[view.trade_plate_disposition]} />
             <Field label="Goes To" value={view.trade_destination === 'dealer' ? `Dealer — ${view.trade_return_dealer || ''}` : 'Back to Office'} />
             <Field label="Notes" value={view.trade_notes} /></>)}
 

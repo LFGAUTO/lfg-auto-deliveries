@@ -1,6 +1,7 @@
 import './DriverMobile.css'
 import DriverPractice from '../components/DriverPractice'
 import DriverTutorial from '../components/DriverTutorial'
+import { normalizeTradePlate, tradePlateError } from '../lib/tradePlates.js'
 import { requiresCod } from '../lib/cod'
 import { markReportedDelivery } from '../lib/issueStatus.js'
 import { driverVisibleNotes } from '../lib/customerPhoto'
@@ -197,10 +198,10 @@ export default function DriverPortal() {
 
       {deliverFor && <DeliverModal d={deliverFor} onClose={() => setDeliverFor(null)}
         onDone={async (patch) => {
-          const { error } = await db.from('deliveries').update({
+          const { error, data } = await db.from('deliveries').update({
             ...patch, status: 'delivered', delivered_at: new Date().toISOString(), archived: true, closeout_required: true, completed_by_name: actor,
-          }).eq('id', deliverFor.id)
-          if (error) { toast('Error: ' + error.message); return false }
+          }).eq('id', deliverFor.id).eq('status', 'en_route').select('id').single()
+          if (error || !data) { toast('Handoff was not saved: ' + (error?.message || 'Delivery changed. Refresh and try again.')); return false }
           await logActivity(deliverFor.id, `completed ${deliverFor.customer_name}'s delivery`)
           toast('Customer handoff saved. Return tasks stay open.'); setDeliverFor(null); load(); return true
         }} />}
@@ -227,7 +228,7 @@ export default function DriverPortal() {
   )
 }
 
-function DeliverModal({ d, onClose, onDone }) {
+export function DeliverModal({ d, onClose, onDone }) {
   const toast = useToast()
   const KEY = `lfg_deliver_draft_${d.id}`
   const saved = (() => { try { return JSON.parse(localStorage.getItem(KEY) || '{}') } catch { return {} } })()
@@ -236,6 +237,9 @@ function DeliverModal({ d, onClose, onDone }) {
   const [codReceived, setCodReceived] = useState(!!d.cod_received || (saved.codAmount === d.cod_amount && !!saved.codReceived))
   const [codException, setCodException] = useState(saved.codException || '')
   const [tradeReceived, setTradeReceived] = useState(saved.tradeReceived ?? !!d.trade_picked_up_at)
+  const [plate, setPlate] = useState(d.trade_plate_number || '')
+  const [plateDisposition, setPlateDisposition] = useState(d.trade_plate_disposition === 'mvc_returned' ? 'mvc_pending' : d.trade_plate_disposition || '')
+  const [plateError, setPlateError] = useState('')
   const [sig, setSig] = useState(saved.sig || null)
   const [ok, setOk] = useState(saved.ok || false)
   const [notes, setNotes] = useState(saved.notes || '')
@@ -295,7 +299,19 @@ function DeliverModal({ d, onClose, onDone }) {
     return null
   }
 
+  function checkPlate() {
+    const message = tradePlateError(d.is_trade, plate, plateDisposition)
+    setPlateError(message)
+    if (message) { setPhase(0); return false }
+    return true
+  }
+  function goToPhase(next) {
+    if (next > 0 && !checkPlate()) return
+    setPhase(next)
+  }
+
   async function submit() {
+    if (!checkPlate()) return
     if (uploading) { toast('Wait for photo uploads to finish'); return }
     if (requiresCod(d) && !codReceived && !codException.trim()) { toast('Confirm COD collected or explain the payment issue'); return }
     if (d.is_trade && !tradeReceived) { toast('Confirm trade received or report an issue to Jess'); return }
@@ -317,6 +333,7 @@ function DeliverModal({ d, onClose, onDone }) {
     if (d.is_trade && !trade_photo_url) { setBusy(false); toast('Trade photo did not upload - retry'); return }
     const success = await onDone({
       cod_received: codReceived, cod_exception: codReceived ? null : codException.trim() || null,
+      ...(d.is_trade ? { trade_plate_number: normalizeTradePlate(plate), trade_plate_disposition: d.trade_plate_disposition === 'mvc_returned' ? 'mvc_returned' : plateDisposition } : {}),
       trade_picked_up_at: d.is_trade ? d.trade_picked_up_at || new Date().toISOString() : null,
       driver_signature: sig, delivered_condition_ok: true,
       driver_notes: notes || null,
@@ -342,7 +359,7 @@ function DeliverModal({ d, onClose, onDone }) {
   return (
     <Modal title="Complete Delivery" onClose={onClose}>
       <div className="sub">{d.customer_name} - {vehicleLabel(d)}</div>
-      <div className="handoff-tabs">{['Handoff', 'Photos', 'Sign off'].map((label, i) => <button key={label} className={'btn sm ' + (phase === i ? 'gold' : 'ghost')} onClick={() => setPhase(i)}>{i + 1}. {label}</button>)}</div>
+      <div className="handoff-tabs">{['Handoff', 'Photos', 'Sign off'].map((label, i) => <button key={label} className={'btn sm ' + (phase === i ? 'gold' : 'ghost')} onClick={() => goToPhase(i)}>{i + 1}. {label}</button>)}</div>
       <div hidden={phase !== 2}>
       <label className="fld"><span>Driver Signature</span></label>
       {phase === 2 && <SignaturePad initialValue={sig} onChange={setSig} />}
@@ -354,6 +371,21 @@ function DeliverModal({ d, onClose, onDone }) {
       {!requiresCod(d) && <p className="driver-note">No COD</p>}
       {requiresCod(d) && <div className="payment-callout"><strong>{codReceived ? "COD collected" : "Collect"} {dealMoney(d.cod_amount)} · {d.cod_type || 'Payment method not provided'}</strong>{!codReceived && <p>Payable to {d.cod_made_out_to || 'Not provided'}</p>}<label className="check"><input type="checkbox" disabled={!!d.cod_received} checked={codReceived} onChange={e => setCodReceived(e.target.checked)} />COD collected</label>{!codReceived && <label className="fld"><span>Payment issue (if not collected)</span><textarea value={codException} onChange={e => setCodException(e.target.value)} /></label>}</div>}
       {d.is_trade && <label className="check"><input type="checkbox" checked={tradeReceived} onChange={e => setTradeReceived(e.target.checked)} />Trade vehicle and keys received</label>}
+      {d.is_trade && <div className="payment-callout">
+        <strong>Trade / lease-return plates</strong>
+        <label className="fld"><span>Plate number (required)</span>
+          <input value={plate} disabled={busy || d.trade_plate_disposition === 'mvc_returned'} required autoCapitalize="characters" autoComplete="off" spellCheck={false} maxLength={20} aria-invalid={!!plateError} onChange={e => {setPlate(e.target.value.toUpperCase()); setPlateError('')}} />
+        </label>
+        {d.trade_plate_disposition === 'mvc_returned' ? <p className="meta">Already returned to MVC.</p> :
+        <label className="fld"><span>What happened to the plates?</span>
+          <select value={plateDisposition} disabled={busy} required onChange={e => {setPlateDisposition(e.target.value); setPlateError('')}}>
+            <option value="">Choose one</option>
+            <option value="mvc_pending">LFG kept plates for MVC return</option>
+            <option value="client">Plates given back to client</option>
+          </select>
+        </label>}
+        {plateError && <p role="alert" className="driver-note">{plateError}</p>}
+      </div>}
       <div className="section-title">Delivery Tasks</div>
       <label className="check"><input type="checkbox" checked={tasks.bt} onChange={tog('bt')} /> Set up Bluetooth</label>
       <label className="check"><input type="checkbox" checked={tasks.box} onChange={tog('box')} /> Gave LFG Box</label>
@@ -377,11 +409,11 @@ function DeliverModal({ d, onClose, onDone }) {
         {busy ? 'Saving...' : uploading > 0 ? 'Confirm Delivered (photos finishing...)' : 'Confirm Delivered'}
       </button>
       </div>
-      {phase < 2 && <button className="btn gold" onClick={() => setPhase(phase + 1)}>Continue →</button>}
+      {phase < 2 && <button className="btn gold" onClick={() => goToPhase(phase + 1)}>Continue →</button>}
       <div style={{ marginTop: 12, padding: 10, borderRadius: 8, background: 'rgba(201,162,39,.12)', border: '1px solid #5a4a17', color: '#e8d9a8', fontSize: 13, textAlign: 'center', fontWeight: 700 }}>
         MUST COMPLETE IN FULL TO HAVE THIS DELIVERY ADDED TO THE TIMESHEET
       </div>
-      <div className="meta" style={{ textAlign: 'center', marginTop: 8 }}>Your progress saves automatically - if you get a call or leave the app, reopen this delivery and it'll still be here.</div>
+      <div className="meta" style={{ textAlign: 'center', marginTop: 8 }}>Your checklist progress saves automatically.{d.is_trade ? ' For privacy, re-enter the plate if you close this screen before saving.' : ''}</div>
     </Modal>
   )
 }
