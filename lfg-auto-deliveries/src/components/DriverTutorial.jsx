@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { supabase } from '../lib/supabase'
 
 const bucket = 'driver-training'
-const tutorial = 'lfg-driver-tutorial-2026-12-mobile.mp4'
+const tutorial = 'LFG-Auto-Driver-Training-Walkthrough-Review.mp4'
 const playbackError = 'Couldn’t play the tutorial. Please try again.'
 
 export default function DriverTutorial() {
@@ -43,7 +43,7 @@ export default function DriverTutorial() {
       <header className="driver-tutorial-header">
         <div>
           <h2 id="driver-tutorial-title">Driver tutorial</h2>
-          <p className="meta">3:15 · Watch only while parked.</p>
+          <p className="meta">4:32 · Watch only while parked.</p>
         </div>
         <button type="button" className="btn ghost sm" onClick={() => dialog.current.close()}>Close</button>
       </header>
