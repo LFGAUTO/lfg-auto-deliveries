@@ -1,3 +1,4 @@
+import { Link } from 'react-router-dom'
 import { requiresCod } from '../lib/cod.js'
 import DeliveryForm from '../components/DeliveryForm'
 import { customerPhotoStatus } from '../lib/customerPhoto'
@@ -95,6 +96,7 @@ export default function Archive() {
               <div className="cn">{d.customer_name}</div>
               <div className="meta">{vehicleLabel(d)} · VIN {d.vin || '—'}</div>
               <div className="meta">Delivered {fmtDateTime(d.delivered_at)}</div>
+              {d.is_trade && d.trade_plate_followup_reason && !d.trade_plate_disposition && <div className="gold">Plate details needed</div>}
             </div>
             <span className="gold" style={{ fontSize: 13 }}>View / edit →</span>
           </div>
@@ -135,6 +137,7 @@ export default function Archive() {
             <Field label="Type" value={view.trade_kind === 'lease_return' ? 'Lease Return' : 'Trade'} />
             <Field label="Vehicle" value={`${view.trade_year || ''} ${view.trade_make || ''} ${view.trade_model || ''}`} />
             <Field label="VIN" value={view.trade_vin} />
+            {view.trade_plate_followup_reason && <><Field label="Office plate follow-up reason" value={view.trade_plate_followup_reason} />{!view.trade_plate_disposition && <Link className="btn gold sm" to="/plate-returns?queue=details_needed">Plate Details Needed →</Link>}</>}
             <Field label="Plate number" value={view.trade_plate_number} />
             <Field label="Plate status" value={{mvc_pending:'Waiting for MVC',client:'Given back to client',mvc_returned:'Returned to MVC'}[view.trade_plate_disposition]} />
             <Field label="Goes To" value={view.trade_destination === 'dealer' ? `Dealer — ${view.trade_return_dealer || ''}` : 'Back to Office'} />

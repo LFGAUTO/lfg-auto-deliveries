@@ -7,6 +7,8 @@ import { useToast } from '../components/Toast'
 import { vehicleLabel, downloadCSV, printDeliveryPacket } from '../lib/helpers'
 import StatusPill from '../components/StatusPill'
 import DeliveryForm from '../components/DeliveryForm'
+import Modal from '../components/Modal'
+import OfficePlateDetails from '../components/OfficePlateDetails'
 import useRefresh from '../hooks/useRefresh'
 import { dayLabel } from '../lib/workflow'
 import { pushRequest } from '../lib/push'
@@ -27,6 +29,7 @@ export default function Deliveries() {
   const [loadError, setLoadError] = useState('')
   const [publishing, setPublishing] = useState(null)
   const [editing, setEditing] = useState(null)
+  const [plateCorrection, setPlateCorrection] = useState(null)
   const [showForm, setShowForm] = useState(false)
   const [linkedId] = useState(() => new URLSearchParams(window.location.search).get('delivery'))
   const handledLink = useRef(null)
@@ -87,20 +90,27 @@ export default function Deliveries() {
 
   async function applyStatus(d, newStatus, verb) {
     if (newStatus === d.status) return
+    if (newStatus === 'delivered' && d.is_trade && (!d.trade_plate_number || !d.trade_plate_disposition)) { setPlateCorrection(d); return }
     if (!confirm(`${verb} ${d.customer_name} to ${STATUS_LABEL[newStatus]}?`)) return
     const reason = prompt('Reason for this status correction:')
     if (!reason?.trim()) return
-    const patch = { status: newStatus, ...(newStatus === 'delivered' ? { archived: true, closeout_required: true } : {}) }
+    return saveStatus(d,newStatus,reason.trim())
+  }
+
+  async function saveStatus(d,newStatus,reason,platePatch={},flagged=false) {
+    const patch = { ...platePatch, status: newStatus, ...(newStatus === 'delivered' ? { archived: true, closeout_required: true } : {}) }
     if (ORDER.indexOf(newStatus)<ORDER.indexOf(d.status)) {
       for(const step of ORDER.slice(ORDER.indexOf(newStatus)+1)) patch[STAMP[step]]=null
     } else if (STAMP[newStatus]) patch[STAMP[newStatus]] = new Date().toISOString()
-    const { error } = await supabase.from('deliveries').update(patch).eq('id', d.id).eq('status',d.status).select('id').single()
-    if (error) { toast("Couldn't update the status — try again."); return }
-    await supabase.from('activity_log').insert({
+    let request=supabase.from('deliveries').update(patch).eq('id',d.id).eq('status',d.status)
+    if(d.updated_at)request=request.eq('updated_at',d.updated_at)
+    const { data,error } = await request.select('id').single()
+    if (error || !data) { toast(error?.message?.includes('Plate number') ? 'Plate details are required. Refresh for the office plate follow-up option.' : "Couldn't update the status — refresh and try again."); return false }
+    const log = await supabase.from('activity_log').insert({
       delivery_id: d.id, user_id: profile.id, user_name: userName,
-      action: `corrected ${d.customer_name} → ${STATUS_LABEL[newStatus]}: ${reason.trim()}`,
+      action: `corrected ${d.customer_name} → ${STATUS_LABEL[newStatus]}${flagged ? ' (plate details needed)' : ''}: ${reason.trim()}`,
     })
-    toast('Status updated'); load()
+    toast(flagged ? 'Delivered · Plate Details Needed follow-up saved' : log.error ? 'Status updated; activity note could not be saved.' : 'Status updated'); setPlateCorrection(null); load(); return true
   }
 
   function moveBack(d) {
@@ -175,6 +185,10 @@ export default function Deliveries() {
         ))}
       </div>
 
+      {plateCorrection && <Modal title={`Mark ${plateCorrection.customer_name} Delivered`} onClose={()=>setPlateCorrection(null)}>
+        <OfficePlateDetails delivery={plateCorrection} allowFollowup onCancel={()=>setPlateCorrection(null)}
+          onSave={(patch,reason,flagged)=>saveStatus(plateCorrection,'delivered',reason,patch,flagged)} />
+      </Modal>}
       {showForm && (
         <DeliveryForm existing={editing} drivers={drivers}
           onClose={() => setShowForm(false)} onSaved={load} />
